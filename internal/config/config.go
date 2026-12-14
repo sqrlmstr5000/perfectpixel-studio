@@ -10,13 +10,15 @@ import (
 )
 
 // ProviderCfg는 프로바이더별 키/모델 설정입니다.
-// BaseURL/Megapixels/Steps는 로컬 OpenAI 호환 프로바이더에서만 사용됩니다.
+// BaseURL/Megapixels/Steps/SizeMode/FixedSize는 로컬 OpenAI 호환 프로바이더에서만 사용됩니다.
 type ProviderCfg struct {
 	APIKey     string  `json:"apiKey"`
 	Model      string  `json:"model"`
 	BaseURL    string  `json:"baseUrl,omitempty"`
 	Megapixels float64 `json:"megapixels,omitempty"`
 	Steps      int     `json:"steps,omitempty"`
+	SizeMode   string  `json:"sizeMode,omitempty"`  // "aspect"(기본) | "fixed"
+	FixedSize  string  `json:"fixedSize,omitempty"` // 예: 4096x4096
 }
 
 // Settings는 사용자 설정입니다.

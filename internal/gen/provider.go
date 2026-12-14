@@ -107,13 +107,15 @@ func ProviderLabel(provider string) string {
 }
 
 // Options는 프로바이더 생성에 필요한 설정입니다.
-// BaseURL/Megapixels/Steps는 로컬 OpenAI 호환 프로바이더에서만 사용됩니다.
+// BaseURL/Megapixels/Steps/SizeMode/FixedSize는 로컬 OpenAI 호환 프로바이더에서만 사용됩니다.
 type Options struct {
 	APIKey     string
 	Model      string
 	BaseURL    string
 	Megapixels float64
 	Steps      int
+	SizeMode   string // "aspect"(기본) | "fixed"
+	FixedSize  string // 예: 4096x4096 (SizeMode=fixed일 때)
 }
 
 // New는 프로바이더 구현체를 생성합니다.
@@ -139,7 +141,7 @@ func NewWithOptions(provider string, o Options) (Provider, error) {
 	case ProviderBytePlus:
 		return NewBytePlus(o.APIKey, model), nil
 	case ProviderLocal:
-		return NewLocal(o.APIKey, model, o.BaseURL, o.Megapixels, o.Steps), nil
+		return NewLocal(o.APIKey, model, o.BaseURL, o.Megapixels, o.Steps, o.SizeMode, o.FixedSize), nil
 	default:
 		return nil, fmt.Errorf("지원하지 않는 프로바이더입니다: %s", provider)
 	}

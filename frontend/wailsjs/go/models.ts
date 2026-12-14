@@ -133,6 +133,30 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class LocalSettings {
+	    baseURL: string;
+	    apiKey: string;
+	    model: string;
+	    megapixels: number;
+	    steps: number;
+	    sizeMode: string;
+	    fixedSize: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LocalSettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.baseURL = source["baseURL"];
+	        this.apiKey = source["apiKey"];
+	        this.model = source["model"];
+	        this.megapixels = source["megapixels"];
+	        this.steps = source["steps"];
+	        this.sizeMode = source["sizeMode"];
+	        this.fixedSize = source["fixedSize"];
+	    }
+	}
 	export class ProviderInfo {
 	    hasKey: boolean;
 	    keyPreview: string;
@@ -141,6 +165,8 @@ export namespace main {
 	    baseURL: string;
 	    megapixels: number;
 	    steps: number;
+	    sizeMode: string;
+	    fixedSize: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProviderInfo(source);
@@ -155,6 +181,8 @@ export namespace main {
 	        this.baseURL = source["baseURL"];
 	        this.megapixels = source["megapixels"];
 	        this.steps = source["steps"];
+	        this.sizeMode = source["sizeMode"];
+	        this.fixedSize = source["fixedSize"];
 	    }
 	}
 	export class SettingsInfo {

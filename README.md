@@ -233,11 +233,25 @@ vllm serve Qwen/Qwen-Image-2.1 --omni --port 8000
 Then in Settings → **Local**, enter the server base URL (`http://localhost:8000`).
 The model may be left blank to use the served model. The API key is optional.
 
-- **Megapixels** (default `1.0`) sets the output size budget. Sizes are computed
-  from the aspect ratio and rounded to a multiple of 32, matching Qwen-Image's
-  recommended workflow (≈1024×1024 worth of pixels redistributed).
-- **Steps** (default `25`) maps to `num_inference_steps`; guidance is fixed at
-  `1.0` because Qwen-Image 2.1 is distilled.
+- **Size mode**:
+  - *Aspect ratio + megapixels* (default): WxH is computed from the strip's aspect
+    ratio and the megapixel budget, rounded to a multiple of 32.
+  - *Fixed size*: always request an exact `WxH` (e.g. `4096x4096`), regardless of
+    the strip's aspect ratio.
+- **Steps** maps to `num_inference_steps`.
+- **Guidance** is fixed at `1.0`.
+
+Recommended settings per model:
+
+| Model | Megapixels | Steps | Size mode |
+| --- | --- | --- | --- |
+| `Qwen/Qwen-Image-2.1` | 1.0 | 25 | Aspect + megapixels |
+| `MiniMaxAI/MiniMax-H3-Image` | 16 | 6 | Aspect + megapixels (16 MP reproduces the official size table, e.g. 21:9 → `6272x2688`) or fixed `4096x4096` |
+
+> MiniMax-H3-Image only accepts `num_inference_steps` of 6 (or omitted) and
+> `guidance_scale` of 1 (or omitted) — other values return HTTP 400. Its working
+> range is 4–20 MP; a `min_generation_area` of 2048x2048 (4 MP) is the server
+> default, so smaller sizes are generated on a larger canvas and downscaled.
 
 A single server handles both base-character generation (`/v1/images/generations`)
 and animation strips (`/v1/images/edits`, with reference images).

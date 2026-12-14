@@ -17,6 +17,19 @@ export interface IProviderInfo {
   baseURL?: string;
   megapixels?: number;
   steps?: number;
+  sizeMode?: string; // "aspect" | "fixed"
+  fixedSize?: string;
+}
+
+// Go App.LocalSettings와 동일 구조 (SaveLocalSettings 인자)
+export interface ILocalSettings {
+  baseURL: string;
+  apiKey: string;
+  model: string;
+  megapixels: number;
+  steps: number;
+  sizeMode: string;
+  fixedSize: string;
 }
 
 export interface ISettings {
@@ -51,6 +64,8 @@ export default function SettingsModal({ settings, onClose, onSaved }: IProps) {
   const [baseURL, setBaseURL] = useState(settings.providers?.[initial]?.baseURL ?? "");
   const [megapixels, setMegapixels] = useState(String(settings.providers?.[initial]?.megapixels || 1));
   const [steps, setSteps] = useState(String(settings.providers?.[initial]?.steps || 25));
+  const [sizeMode, setSizeMode] = useState(settings.providers?.[initial]?.sizeMode || "aspect");
+  const [fixedSize, setFixedSize] = useState(settings.providers?.[initial]?.fixedSize ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -65,6 +80,8 @@ export default function SettingsModal({ settings, onClose, onSaved }: IProps) {
     setBaseURL(p?.baseURL ?? "");
     setMegapixels(String(p?.megapixels || 1));
     setSteps(String(p?.steps || 25));
+    setSizeMode(p?.sizeMode || "aspect");
+    setFixedSize(p?.fixedSize ?? "");
   };
 
   const switchTab = (k: string) => {
@@ -105,7 +122,7 @@ export default function SettingsModal({ settings, onClose, onSaved }: IProps) {
     }
   };
 
-  // 로컬(OpenAI 호환) 설정 저장: 주소/키/모델/메가픽셀/스텝을 한 번에 검증 후 저장.
+  // 로컬(OpenAI 호환) 설정 저장: 주소/키/모델/크기/스텝을 한 번에 검증 후 저장.
   const saveLocal = async () => {
     if (busy || !baseURL.trim()) return;
     setBusy(true);
@@ -113,13 +130,16 @@ export default function SettingsModal({ settings, onClose, onSaved }: IProps) {
     try {
       const mp = Number(megapixels);
       const st = parseInt(steps, 10);
-      await SaveLocalSettings(
-        baseURL.trim(),
-        key.trim(),
-        model.trim(),
-        Number.isFinite(mp) && mp > 0 ? mp : 1,
-        Number.isFinite(st) && st > 0 ? st : 25,
-      );
+      const ls: ILocalSettings = {
+        baseURL: baseURL.trim(),
+        apiKey: key.trim(),
+        model: model.trim(),
+        megapixels: Number.isFinite(mp) && mp > 0 ? mp : 1,
+        steps: Number.isFinite(st) && st > 0 ? st : 25,
+        sizeMode: sizeMode === "fixed" ? "fixed" : "aspect",
+        fixedSize: fixedSize.trim(),
+      };
+      await SaveLocalSettings(ls);
       setKey("");
       onSaved(t("toast_local_saved"));
     } catch (e) {
@@ -185,6 +205,7 @@ export default function SettingsModal({ settings, onClose, onSaved }: IProps) {
                 onChange={(e) => setBaseURL(e.target.value)}
                 autoFocus
               />
+              <p className="field-hint">{t("local_hint_base_url")}</p>
             </div>
 
             <div className="field">
@@ -195,19 +216,45 @@ export default function SettingsModal({ settings, onClose, onSaved }: IProps) {
                 onChange={(e) => setModel(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && saveLocal()}
               />
+              <p className="field-hint">{t("local_hint_model")}</p>
+            </div>
+
+            <div className="field">
+              <Label>{t("size_mode")}</Label>
+              <Select value={sizeMode} onValueChange={(v) => setSizeMode(v)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="aspect">{t("size_mode_aspect")}</SelectItem>
+                  <SelectItem value="fixed">{t("size_mode_fixed")}</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="field-hint">{t("local_hint_size_mode")}</p>
             </div>
 
             <div className="row">
               <div className="field flex-1">
-                <Label>{t("megapixels")}</Label>
-                <Input
-                  type="number"
-                  step="0.5"
-                  min="0.25"
-                  max="4"
-                  value={megapixels}
-                  onChange={(e) => setMegapixels(e.target.value)}
-                />
+                <Label>{sizeMode === "fixed" ? t("fixed_size") : t("megapixels")}</Label>
+                {sizeMode === "fixed" ? (
+                  <Input
+                    placeholder="4096x4096"
+                    value={fixedSize}
+                    onChange={(e) => setFixedSize(e.target.value)}
+                  />
+                ) : (
+                  <Input
+                    type="number"
+                    step="0.5"
+                    min="0.25"
+                    max="20"
+                    value={megapixels}
+                    onChange={(e) => setMegapixels(e.target.value)}
+                  />
+                )}
+                <p className="field-hint">
+                  {sizeMode === "fixed" ? t("local_hint_fixed_size") : t("local_hint_megapixels")}
+                </p>
               </div>
               <div className="field flex-1">
                 <Label>{t("steps")}</Label>
@@ -219,6 +266,7 @@ export default function SettingsModal({ settings, onClose, onSaved }: IProps) {
                   value={steps}
                   onChange={(e) => setSteps(e.target.value)}
                 />
+                <p className="field-hint">{t("local_hint_steps")}</p>
               </div>
             </div>
 
@@ -233,6 +281,7 @@ export default function SettingsModal({ settings, onClose, onSaved }: IProps) {
                 onChange={(e) => setKey(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && saveLocal()}
               />
+              <p className="field-hint">{t("local_hint_key")}</p>
             </div>
           </>
         ) : (
@@ -294,7 +343,15 @@ export default function SettingsModal({ settings, onClose, onSaved }: IProps) {
         )}
 
         <p className="hint">
-          {t(`help_${tab}`)}
+          {isLocal ? (
+            <>
+              <strong>{t("local_presets_title")}</strong>
+              <br />• {t("local_preset_qwen")}
+              <br />• {t("local_preset_minimax")}
+            </>
+          ) : (
+            t(`help_${tab}`)
+          )}
           <br />{t("key_local_note")}
         </p>
 

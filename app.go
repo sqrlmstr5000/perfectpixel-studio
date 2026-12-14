@@ -57,6 +57,8 @@ func (a *App) provider() (gen.Provider, error) {
 		BaseURL:    cfg.BaseURL,
 		Megapixels: cfg.Megapixels,
 		Steps:      cfg.Steps,
+		SizeMode:   cfg.SizeMode,
+		FixedSize:  cfg.FixedSize,
 	})
 }
 
@@ -120,6 +122,8 @@ type ProviderInfo struct {
 	BaseURL    string   `json:"baseURL"`
 	Megapixels float64  `json:"megapixels"`
 	Steps      int      `json:"steps"`
+	SizeMode   string   `json:"sizeMode"`
+	FixedSize  string   `json:"fixedSize"`
 }
 
 // SettingsInfo는 프론트엔드에 노출되는 설정 상태입니다.
@@ -147,12 +151,17 @@ func (a *App) GetSettings() SettingsInfo {
 		}
 		mp := cfg.Megapixels
 		steps := cfg.Steps
+		sizeMode := cfg.SizeMode
+		fixedSize := cfg.FixedSize
 		if p == gen.ProviderLocal {
 			if mp <= 0 {
 				mp = 1.0
 			}
 			if steps <= 0 {
 				steps = 25
+			}
+			if sizeMode == "" {
+				sizeMode = "aspect"
 			}
 		}
 		info.Providers[p] = ProviderInfo{
@@ -163,6 +172,8 @@ func (a *App) GetSettings() SettingsInfo {
 			BaseURL:    cfg.BaseURL,
 			Megapixels: mp,
 			Steps:      steps,
+			SizeMode:   sizeMode,
+			FixedSize:  fixedSize,
 		}
 	}
 	return info
@@ -202,31 +213,57 @@ func (a *App) SaveProviderModel(provider, model string) error {
 	return config.Save(s)
 }
 
+// LocalSettings는 로컬(OpenAI 호환) 프로바이더 설정입니다.
+type LocalSettings struct {
+	BaseURL    string  `json:"baseURL"`
+	APIKey     string  `json:"apiKey"`
+	Model      string  `json:"model"`
+	Megapixels float64 `json:"megapixels"`
+	Steps      int     `json:"steps"`
+	SizeMode   string  `json:"sizeMode"`  // "aspect"(기본: 메가픽셀×종횡비) | "fixed"
+	FixedSize  string  `json:"fixedSize"` // SizeMode=fixed일 때 요청할 정확한 크기 (예: 4096x4096)
+}
+
 // SaveLocalSettings는 로컬(OpenAI 호환) 프로바이더 설정을 검증 후 저장합니다.
 // 서버 도달 여부(GET /models)를 확인하며, 키는 선택 사항입니다.
-func (a *App) SaveLocalSettings(baseURL, apiKey, model string, megapixels float64, steps int) error {
-	baseURL = strings.TrimSpace(baseURL)
+func (a *App) SaveLocalSettings(ls LocalSettings) error {
+	baseURL := strings.TrimSpace(ls.BaseURL)
 	if baseURL == "" {
 		return errors.New("서버 주소를 입력해 주세요")
 	}
+	megapixels := ls.Megapixels
 	if megapixels <= 0 {
 		megapixels = 1.0
 	}
-	if megapixels > 4 {
-		megapixels = 4
+	if megapixels > 20 {
+		megapixels = 20 // MiniMax-H3-Image 권장(16MP)까지 허용
 	}
+	steps := ls.Steps
 	if steps <= 0 {
 		steps = 25
 	}
 	if steps > 200 {
 		steps = 200
 	}
+	sizeMode := strings.TrimSpace(ls.SizeMode)
+	if sizeMode == "" {
+		sizeMode = "aspect"
+	}
+	if sizeMode != "aspect" && sizeMode != "fixed" {
+		return fmt.Errorf("지원하지 않는 크기 모드입니다: %s", sizeMode)
+	}
+	fixedSize := strings.TrimSpace(ls.FixedSize)
+	if sizeMode == "fixed" && !gen.ValidSize(fixedSize) {
+		return errors.New("고정 크기 형식이 올바르지 않습니다 (예: 4096x4096)")
+	}
 	c, err := gen.NewWithOptions(gen.ProviderLocal, gen.Options{
-		APIKey:     strings.TrimSpace(apiKey),
-		Model:      strings.TrimSpace(model),
+		APIKey:     strings.TrimSpace(ls.APIKey),
+		Model:      strings.TrimSpace(ls.Model),
 		BaseURL:    baseURL,
 		Megapixels: megapixels,
 		Steps:      steps,
+		SizeMode:   sizeMode,
+		FixedSize:  fixedSize,
 	})
 	if err != nil {
 		return err
@@ -237,10 +274,12 @@ func (a *App) SaveLocalSettings(baseURL, apiKey, model string, megapixels float6
 	s := config.Load()
 	lc := s.Cfg(gen.ProviderLocal)
 	lc.BaseURL = baseURL
-	lc.APIKey = strings.TrimSpace(apiKey)
-	lc.Model = strings.TrimSpace(model)
+	lc.APIKey = strings.TrimSpace(ls.APIKey)
+	lc.Model = strings.TrimSpace(ls.Model)
 	lc.Megapixels = megapixels
 	lc.Steps = steps
+	lc.SizeMode = sizeMode
+	lc.FixedSize = fixedSize
 	// 다른 프로바이더에 키가 없으면 로컬을 자동 활성화 (초기 실행 편의).
 	if s.Provider != gen.ProviderLocal {
 		if cur := s.Cfg(s.Provider); strings.TrimSpace(cur.APIKey) == "" {

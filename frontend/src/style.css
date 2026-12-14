@@ -90,6 +90,7 @@
 /* SECTION:forms */
 @layer components {
   .field { display: flex; flex-direction: column; gap: 6px; }
+  .field-hint { font-size: 10.5px; color: hsl(var(--muted-foreground)); line-height: 1.5; margin: 0; }
   .mini-field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
   .mini-field label { font-size: 10px; font-weight: 500; color: hsl(var(--muted-foreground)); }
 }

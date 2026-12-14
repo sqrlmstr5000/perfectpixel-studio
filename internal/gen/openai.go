@@ -29,11 +29,14 @@ type OpenAI struct {
 	Model  string
 	HTTP   *http.Client
 
-	// BaseURL/Compatible/Megapixels/Steps는 로컬 OpenAI 호환 서버(vllm-omni 등)용 설정입니다.
+	// BaseURL/Compatible/Megapixels/Steps/SizeMode/FixedSize는
+	// 로컬 OpenAI 호환 서버(vllm-omni 등)용 설정입니다.
 	BaseURL    string  // 정규화된 베이스 URL (예: http://localhost:8000/v1)
 	Compatible bool    // 호환 모드: 파라미터/응답 형식을 로컬 서버에 맞춤
-	Megapixels float64 // 호환 모드의 출력 크기 예산 (기본 1.0MP)
+	Megapixels float64 // 호환 모드의 출력 크기 예산 (기본 1.0MP, MiniMax-H3-Image는 16MP 권장)
 	Steps      int     // 호환 모드의 num_inference_steps (0이면 생략)
+	SizeMode   string  // "aspect"(기본: 메가픽셀×종횡비) | "fixed"(고정 크기)
+	FixedSize  string  // SizeMode=fixed일 때 요청할 정확한 크기 (예: 4096x4096)
 
 	generationEndpoint string // 테스트용 오버라이드
 	editEndpoint       string // 테스트용 오버라이드
@@ -54,7 +57,7 @@ func NewOpenAI(apiKey, model string) *OpenAI {
 
 // NewLocal은 로컬 OpenAI 호환 이미지 서버(vllm-omni 등) 클라이언트를 생성합니다.
 // 빈 모델은 요청에서 생략되어 서버가 로드한 모델을 사용합니다.
-func NewLocal(apiKey, model, baseURL string, megapixels float64, steps int) *OpenAI {
+func NewLocal(apiKey, model, baseURL string, megapixels float64, steps int, sizeMode, fixedSize string) *OpenAI {
 	if baseURL == "" {
 		baseURL = "http://localhost:8000"
 	}
@@ -64,6 +67,9 @@ func NewLocal(apiKey, model, baseURL string, megapixels float64, steps int) *Ope
 	if steps <= 0 {
 		steps = 25
 	}
+	if sizeMode != "fixed" {
+		sizeMode = "aspect"
+	}
 	return &OpenAI{
 		APIKey:     apiKey,
 		Model:      model,
@@ -72,6 +78,8 @@ func NewLocal(apiKey, model, baseURL string, megapixels float64, steps int) *Ope
 		Compatible: true,
 		Megapixels: megapixels,
 		Steps:      steps,
+		SizeMode:   sizeMode,
+		FixedSize:  normalizeSize(fixedSize),
 	}
 }
 
@@ -178,10 +186,7 @@ func (c *OpenAI) GenerateImage(ctx context.Context, prompt string, refImages [][
 	}
 
 	fullPrompt := prompt + "\n\n" + aspectHint(aspectRatio)
-	size := openAISizeFor(aspectRatio)
-	if c.Compatible {
-		size = qwenSizeFor(aspectRatio, c.Megapixels)
-	}
+	size := c.sizeFor(aspectRatio)
 
 	var body []byte
 	var contentType string
@@ -413,8 +418,50 @@ func normalizeBaseURL(u string) string {
 	return u
 }
 
-// qwenSizeFor는 Qwen-Image 권장 방식(메가픽셀 × 종횡비, 32의 배수 반올림)으로 크기를 계산합니다.
-func qwenSizeFor(aspectRatio string, megapixels float64) string {
+// parseWxH는 "WxH" 문자열을 양수 정수로 파싱합니다 (실패 시 ok=false).
+func parseWxH(s string) (int, int, bool) {
+	a, b, ok := strings.Cut(strings.TrimSpace(s), "x")
+	if !ok {
+		return 0, 0, false
+	}
+	w, err1 := strconv.Atoi(strings.TrimSpace(a))
+	h, err2 := strconv.Atoi(strings.TrimSpace(b))
+	if err1 != nil || err2 != nil || w <= 0 || h <= 0 {
+		return 0, 0, false
+	}
+	return w, h, true
+}
+
+// ValidSize는 "WxH" 형식의 유효한 크기 문자열인지 확인합니다 (예: 4096x4096).
+func ValidSize(s string) bool {
+	_, _, ok := parseWxH(s)
+	return ok
+}
+
+// normalizeSize는 크기 문자열을 "WxH"로 정규화합니다 (유효하지 않으면 빈 값).
+func normalizeSize(s string) string {
+	w, h, ok := parseWxH(s)
+	if !ok {
+		return ""
+	}
+	return strconv.Itoa(w) + "x" + strconv.Itoa(h)
+}
+
+// sizeFor는 요청에 사용할 크기를 결정합니다.
+// 호환 모드에서 SizeMode=fixed이면 고정 크기를, 아니면 메가픽셀×종횡비로 계산합니다.
+func (c *OpenAI) sizeFor(aspectRatio string) string {
+	if c.Compatible && c.SizeMode == "fixed" && c.FixedSize != "" {
+		return c.FixedSize
+	}
+	if c.Compatible {
+		return mpSizeFor(aspectRatio, c.Megapixels)
+	}
+	return openAISizeFor(aspectRatio)
+}
+
+// mpSizeFor는 메가픽셀 예산 × 종횡비로 크기를 계산합니다 (32의 배수 반올림).
+// Qwen-Image(1MP 기본)와 MiniMax-H3-Image(16MP)의 권장 크기 표를 모두 재현합니다.
+func mpSizeFor(aspectRatio string, megapixels float64) string {
 	w, h := parseAspect(aspectRatio)
 	if w <= 0 || h <= 0 {
 		w, h = 1, 1
