@@ -29,6 +29,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   openrouter: "OpenRouter",
   fal: "fal.ai",
   byteplus: "BytePlus",
+  local: "Local",
 };
 
 export default function App() {

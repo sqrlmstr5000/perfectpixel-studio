@@ -78,6 +78,10 @@ export function RevealInFinder(arg1) {
   return window['go']['main']['App']['RevealInFinder'](arg1);
 }
 
+export function SaveLocalSettings(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['SaveLocalSettings'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function SaveProviderKey(arg1, arg2) {
   return window['go']['main']['App']['SaveProviderKey'](arg1, arg2);
 }

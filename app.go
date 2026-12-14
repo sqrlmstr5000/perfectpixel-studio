@@ -44,10 +44,20 @@ func (a *App) startup(ctx context.Context) {
 func (a *App) provider() (gen.Provider, error) {
 	s := config.Load()
 	cfg := s.Cfg(s.Provider)
-	if cfg.APIKey == "" {
+	if s.Provider == gen.ProviderLocal {
+		if strings.TrimSpace(cfg.BaseURL) == "" {
+			return nil, errors.New("로컬 서버 주소가 설정되지 않았습니다. 설정에서 입력해 주세요")
+		}
+	} else if cfg.APIKey == "" {
 		return nil, fmt.Errorf("%s API 키가 설정되지 않았습니다. 설정에서 입력해 주세요", gen.ProviderLabel(s.Provider))
 	}
-	return gen.New(s.Provider, cfg.APIKey, cfg.Model)
+	return gen.NewWithOptions(s.Provider, gen.Options{
+		APIKey:     cfg.APIKey,
+		Model:      cfg.Model,
+		BaseURL:    cfg.BaseURL,
+		Megapixels: cfg.Megapixels,
+		Steps:      cfg.Steps,
+	})
 }
 
 func (a *App) emit(event string, data any) {
@@ -107,6 +117,9 @@ type ProviderInfo struct {
 	KeyPreview string   `json:"keyPreview"`
 	Model      string   `json:"model"`
 	Models     []string `json:"models"` // 선택 가능한 모델 목록 (최신 모델이 맨 앞)
+	BaseURL    string   `json:"baseURL"`
+	Megapixels float64  `json:"megapixels"`
+	Steps      int      `json:"steps"`
 }
 
 // SettingsInfo는 프론트엔드에 노출되는 설정 상태입니다.
@@ -132,11 +145,24 @@ func (a *App) GetSettings() SettingsInfo {
 		if model == "" {
 			model = gen.DefaultModelFor(p)
 		}
+		mp := cfg.Megapixels
+		steps := cfg.Steps
+		if p == gen.ProviderLocal {
+			if mp <= 0 {
+				mp = 1.0
+			}
+			if steps <= 0 {
+				steps = 25
+			}
+		}
 		info.Providers[p] = ProviderInfo{
-			HasKey:     cfg.APIKey != "",
+			HasKey:     cfg.APIKey != "" || (p == gen.ProviderLocal && strings.TrimSpace(cfg.BaseURL) != ""),
 			KeyPreview: keyPreview(cfg.APIKey),
 			Model:      model,
 			Models:     gen.ModelsFor(p),
+			BaseURL:    cfg.BaseURL,
+			Megapixels: mp,
+			Steps:      steps,
 		}
 	}
 	return info
@@ -163,7 +189,7 @@ func (a *App) SaveProviderKey(provider, key string) error {
 // SaveProviderModel은 프로바이더의 이미지 모델을 변경합니다 (빈 값이면 기본 모델로 복원).
 func (a *App) SaveProviderModel(provider, model string) error {
 	switch provider {
-	case gen.ProviderGemini, gen.ProviderOpenAI, gen.ProviderOpenRouter, gen.ProviderFal, gen.ProviderBytePlus:
+	case gen.ProviderGemini, gen.ProviderOpenAI, gen.ProviderOpenRouter, gen.ProviderFal, gen.ProviderBytePlus, gen.ProviderLocal:
 	default:
 		return fmt.Errorf("지원하지 않는 프로바이더입니다: %s", provider)
 	}
@@ -176,10 +202,58 @@ func (a *App) SaveProviderModel(provider, model string) error {
 	return config.Save(s)
 }
 
+// SaveLocalSettings는 로컬(OpenAI 호환) 프로바이더 설정을 검증 후 저장합니다.
+// 서버 도달 여부(GET /models)를 확인하며, 키는 선택 사항입니다.
+func (a *App) SaveLocalSettings(baseURL, apiKey, model string, megapixels float64, steps int) error {
+	baseURL = strings.TrimSpace(baseURL)
+	if baseURL == "" {
+		return errors.New("서버 주소를 입력해 주세요")
+	}
+	if megapixels <= 0 {
+		megapixels = 1.0
+	}
+	if megapixels > 4 {
+		megapixels = 4
+	}
+	if steps <= 0 {
+		steps = 25
+	}
+	if steps > 200 {
+		steps = 200
+	}
+	c, err := gen.NewWithOptions(gen.ProviderLocal, gen.Options{
+		APIKey:     strings.TrimSpace(apiKey),
+		Model:      strings.TrimSpace(model),
+		BaseURL:    baseURL,
+		Megapixels: megapixels,
+		Steps:      steps,
+	})
+	if err != nil {
+		return err
+	}
+	if err := c.ValidateKey(a.ctx); err != nil {
+		return err
+	}
+	s := config.Load()
+	lc := s.Cfg(gen.ProviderLocal)
+	lc.BaseURL = baseURL
+	lc.APIKey = strings.TrimSpace(apiKey)
+	lc.Model = strings.TrimSpace(model)
+	lc.Megapixels = megapixels
+	lc.Steps = steps
+	// 다른 프로바이더에 키가 없으면 로컬을 자동 활성화 (초기 실행 편의).
+	if s.Provider != gen.ProviderLocal {
+		if cur := s.Cfg(s.Provider); strings.TrimSpace(cur.APIKey) == "" {
+			s.Provider = gen.ProviderLocal
+		}
+	}
+	return config.Save(s)
+}
+
 // SetProvider는 활성 프로바이더를 변경합니다.
 func (a *App) SetProvider(provider string) error {
 	switch provider {
-	case gen.ProviderGemini, gen.ProviderOpenAI, gen.ProviderOpenRouter, gen.ProviderFal, gen.ProviderBytePlus:
+	case gen.ProviderGemini, gen.ProviderOpenAI, gen.ProviderOpenRouter, gen.ProviderFal, gen.ProviderBytePlus, gen.ProviderLocal:
 	default:
 		return fmt.Errorf("지원하지 않는 프로바이더입니다: %s", provider)
 	}

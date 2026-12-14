@@ -18,6 +18,7 @@ func TestNewFactory(t *testing.T) {
 		{"openrouter", "*gen.OpenRouter"},
 		{"fal", "*gen.Fal"},
 		{"byteplus", "*gen.BytePlus"},
+		{"local", "*gen.OpenAI"},
 	}
 	for _, c := range cases {
 		p, err := New(c.provider, "test-key", "")
@@ -66,10 +67,20 @@ func TestDefaultModelFor(t *testing.T) {
 	if DefaultModelFor("byteplus") != "seedream-4-0-250828" {
 		t.Fatal("byteplus 기본 모델 오류")
 	}
+	if DefaultModelFor("local") != "" {
+		t.Fatal("local 기본 모델은 빈 값이어야 합니다")
+	}
 }
 
 func TestModelsFor(t *testing.T) {
 	for _, p := range SupportedProviders {
+		if p == ProviderLocal {
+			// 로컬 프로바이더는 서버가 로드한 모델을 사용하므로 카탈로그가 없습니다.
+			if ModelsFor(p) != nil {
+				t.Fatalf("[%s] 로컬 프로바이더는 모델 카탈로그가 없어야 합니다", p)
+			}
+			continue
+		}
 		models := ModelsFor(p)
 		if len(models) == 0 {
 			t.Fatalf("[%s] 모델 목록이 비어 있습니다", p)

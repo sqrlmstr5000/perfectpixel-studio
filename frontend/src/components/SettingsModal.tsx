@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
-import { SaveProviderKey, SaveProviderModel, SetProvider } from "../../wailsjs/go/main/App";
+import { SaveLocalSettings, SaveProviderKey, SaveProviderModel, SetProvider } from "../../wailsjs/go/main/App";
 import { useI18n, LANGUAGES, Lang } from "../i18n";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
@@ -14,6 +14,9 @@ export interface IProviderInfo {
   keyPreview: string;
   model: string;
   models?: string[]; // 선택 가능한 모델 목록 (최신 모델이 맨 앞)
+  baseURL?: string;
+  megapixels?: number;
+  steps?: number;
 }
 
 export interface ISettings {
@@ -33,26 +36,41 @@ const PROVIDERS: { key: string; label: string; placeholder: string }[] = [
   { key: "openrouter", label: "OpenRouter", placeholder: "sk-or-..." },
   { key: "fal", label: "fal.ai", placeholder: "key_id:key_secret" },
   { key: "byteplus", label: "BytePlus", placeholder: "ark-..." },
+  { key: "local", label: "Local", placeholder: "(optional)" },
 ];
 
 // 멀티 프로바이더 설정 모달 (shadcn Dialog)
 export default function SettingsModal({ settings, onClose, onSaved }: IProps) {
   const { t, lang, setLang } = useI18n();
+  const initial = settings.provider || "gemini";
   const activeHasKey = !!settings.providers?.[settings.provider]?.hasKey;
-  const [tab, setTab] = useState(settings.provider || "gemini");
+
+  const [tab, setTab] = useState(initial);
   const [key, setKey] = useState("");
-  const [model, setModel] = useState(settings.providers?.[settings.provider || "gemini"]?.model ?? "");
+  const [model, setModel] = useState(settings.providers?.[initial]?.model ?? "");
+  const [baseURL, setBaseURL] = useState(settings.providers?.[initial]?.baseURL ?? "");
+  const [megapixels, setMegapixels] = useState(String(settings.providers?.[initial]?.megapixels || 1));
+  const [steps, setSteps] = useState(String(settings.providers?.[initial]?.steps || 25));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const info = settings.providers?.[tab];
   const meta = PROVIDERS.find((p) => p.key === tab)!;
   const isActive = settings.provider === tab;
+  const isLocal = tab === "local";
+
+  const loadTab = (k: string) => {
+    const p = settings.providers?.[k];
+    setModel(p?.model ?? "");
+    setBaseURL(p?.baseURL ?? "");
+    setMegapixels(String(p?.megapixels || 1));
+    setSteps(String(p?.steps || 25));
+  };
 
   const switchTab = (k: string) => {
     setTab(k);
     setKey("");
-    setModel(settings.providers?.[k]?.model ?? "");
+    loadTab(k);
     setError("");
   };
 
@@ -80,6 +98,30 @@ export default function SettingsModal({ settings, onClose, onSaved }: IProps) {
     try {
       await SaveProviderModel(tab, next);
       onSaved(t("toast_model_saved", { provider: meta.label }), true);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // 로컬(OpenAI 호환) 설정 저장: 주소/키/모델/메가픽셀/스텝을 한 번에 검증 후 저장.
+  const saveLocal = async () => {
+    if (busy || !baseURL.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const mp = Number(megapixels);
+      const st = parseInt(steps, 10);
+      await SaveLocalSettings(
+        baseURL.trim(),
+        key.trim(),
+        model.trim(),
+        Number.isFinite(mp) && mp > 0 ? mp : 1,
+        Number.isFinite(st) && st > 0 ? st : 25,
+      );
+      setKey("");
+      onSaved(t("toast_local_saved"));
     } catch (e) {
       setError(String(e));
     } finally {
@@ -133,59 +175,123 @@ export default function SettingsModal({ settings, onClose, onSaved }: IProps) {
           </TabsList>
         </Tabs>
 
-        <div className="field">
-          <Label>
-            {t("api_key", { provider: meta.label })} {isActive && <em className="not-italic text-primary">{t("in_use")}</em>}
-          </Label>
-          <Input
-            type="password"
-            placeholder={info?.hasKey ? t("saved_as", { preview: info.keyPreview }) : meta.placeholder}
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && saveKey()}
-            autoFocus
-          />
-        </div>
+        {isLocal ? (
+          <>
+            <div className="field">
+              <Label>{t("server_base_url")}</Label>
+              <Input
+                placeholder="http://localhost:8000"
+                value={baseURL}
+                onChange={(e) => setBaseURL(e.target.value)}
+                autoFocus
+              />
+            </div>
 
-        <div className="field">
-          <Label>{t("image_model")}</Label>
-          {(info?.models?.length ?? 0) > 0 && (
-            <Select
-              value={info!.models!.includes(model.trim()) ? model.trim() : undefined}
-              onValueChange={(v) => v !== model.trim() && saveModel(v)}
-            >
-              <SelectTrigger disabled={busy}>
-                <SelectValue placeholder={t("custom_model_inuse")} />
-              </SelectTrigger>
-              <SelectContent>
-                {info!.models!.map((m, i) => (
-                  <SelectItem key={m} value={m}>
-                    {m}
-                    {i === 0 && t("latest")}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-          <div className="row">
-            <Input
-              className="flex-1"
-              placeholder={info?.model ?? ""}
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && model.trim() !== (info?.model ?? "") && saveModel()}
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => saveModel()}
-              disabled={busy || model.trim() === (info?.model ?? "")}
-              title={t("model_apply_tip")}
-            >
-              {t("apply")}
-            </Button>
-          </div>
-        </div>
+            <div className="field">
+              <Label>{t("image_model")}</Label>
+              <Input
+                placeholder="Qwen/Qwen-Image-2.1"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && saveLocal()}
+              />
+            </div>
+
+            <div className="row">
+              <div className="field flex-1">
+                <Label>{t("megapixels")}</Label>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min="0.25"
+                  max="4"
+                  value={megapixels}
+                  onChange={(e) => setMegapixels(e.target.value)}
+                />
+              </div>
+              <div className="field flex-1">
+                <Label>{t("steps")}</Label>
+                <Input
+                  type="number"
+                  step="1"
+                  min="1"
+                  max="200"
+                  value={steps}
+                  onChange={(e) => setSteps(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="field">
+              <Label>
+                {t("api_key", { provider: meta.label })} {isActive && <em className="not-italic text-primary">{t("in_use")}</em>}
+              </Label>
+              <Input
+                type="password"
+                placeholder={info?.hasKey && info.keyPreview ? t("saved_as", { preview: info.keyPreview }) : meta.placeholder}
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && saveLocal()}
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="field">
+              <Label>
+                {t("api_key", { provider: meta.label })} {isActive && <em className="not-italic text-primary">{t("in_use")}</em>}
+              </Label>
+              <Input
+                type="password"
+                placeholder={info?.hasKey ? t("saved_as", { preview: info.keyPreview }) : meta.placeholder}
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && saveKey()}
+                autoFocus
+              />
+            </div>
+
+            <div className="field">
+              <Label>{t("image_model")}</Label>
+              {(info?.models?.length ?? 0) > 0 && (
+                <Select
+                  value={info!.models!.includes(model.trim()) ? model.trim() : undefined}
+                  onValueChange={(v) => v !== model.trim() && saveModel(v)}
+                >
+                  <SelectTrigger disabled={busy}>
+                    <SelectValue placeholder={t("custom_model_inuse")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {info!.models!.map((m, i) => (
+                      <SelectItem key={m} value={m}>
+                        {m}
+                        {i === 0 && t("latest")}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              <div className="row">
+                <Input
+                  className="flex-1"
+                  placeholder={info?.model ?? ""}
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && model.trim() !== (info?.model ?? "") && saveModel()}
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => saveModel()}
+                  disabled={busy || model.trim() === (info?.model ?? "")}
+                  title={t("model_apply_tip")}
+                >
+                  {t("apply")}
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
 
         <p className="hint">
           {t(`help_${tab}`)}
@@ -205,10 +311,17 @@ export default function SettingsModal({ settings, onClose, onSaved }: IProps) {
               {t("use_provider")}
             </Button>
           )}
-          <Button onClick={saveKey} disabled={busy || !key.trim()}>
-            {busy && <Loader2 size={13} className="animate-spin" />}
-            {busy ? t("checking") : t("save_key")}
-          </Button>
+          {isLocal ? (
+            <Button onClick={saveLocal} disabled={busy || !baseURL.trim()}>
+              {busy && <Loader2 size={13} className="animate-spin" />}
+              {busy ? t("checking") : t("save_settings")}
+            </Button>
+          ) : (
+            <Button onClick={saveKey} disabled={busy || !key.trim()}>
+              {busy && <Loader2 size={13} className="animate-spin" />}
+              {busy ? t("checking") : t("save_key")}
+            </Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>

@@ -17,10 +17,11 @@ const (
 	ProviderOpenRouter = "openrouter"
 	ProviderFal        = "fal"
 	ProviderBytePlus   = "byteplus"
+	ProviderLocal      = "local"
 )
 
 // SupportedProviders는 지원 프로바이더 식별자 목록입니다 (UI 노출 순서).
-var SupportedProviders = []string{ProviderGemini, ProviderOpenAI, ProviderOpenRouter, ProviderFal, ProviderBytePlus}
+var SupportedProviders = []string{ProviderGemini, ProviderOpenAI, ProviderOpenRouter, ProviderFal, ProviderBytePlus, ProviderLocal}
 
 // modelCatalog는 프로바이더별 선택 가능한 이미지 모델 목록입니다 (최신 모델이 맨 앞).
 var modelCatalog = map[string][]string{
@@ -80,6 +81,8 @@ func DefaultModelFor(provider string) string {
 		return "fal-ai/nano-banana-pro"
 	case ProviderBytePlus:
 		return "seedream-4-0-250828"
+	case ProviderLocal:
+		return "" // 로컬 서버가 로드한 모델을 사용 (요청에서 model 생략)
 	default:
 		return DefaultModel // gemini-3-pro-image (Nano Banana Pro)
 	}
@@ -96,27 +99,47 @@ func ProviderLabel(provider string) string {
 		return "fal.ai"
 	case ProviderBytePlus:
 		return "BytePlus"
+	case ProviderLocal:
+		return "Local (OpenAI-compatible)"
 	default:
 		return "Gemini"
 	}
 }
 
+// Options는 프로바이더 생성에 필요한 설정입니다.
+// BaseURL/Megapixels/Steps는 로컬 OpenAI 호환 프로바이더에서만 사용됩니다.
+type Options struct {
+	APIKey     string
+	Model      string
+	BaseURL    string
+	Megapixels float64
+	Steps      int
+}
+
 // New는 프로바이더 구현체를 생성합니다.
 func New(provider, apiKey, model string) (Provider, error) {
+	return NewWithOptions(provider, Options{APIKey: apiKey, Model: model})
+}
+
+// NewWithOptions는 추가 설정(로컬 서버 주소/크기 예산/스텝)을 포함해 프로바이더를 생성합니다.
+func NewWithOptions(provider string, o Options) (Provider, error) {
+	model := o.Model
 	if model == "" {
 		model = DefaultModelFor(provider)
 	}
 	switch provider {
 	case ProviderGemini, "":
-		return NewClient(apiKey, model), nil
+		return NewClient(o.APIKey, model), nil
 	case ProviderOpenAI:
-		return NewOpenAI(apiKey, model), nil
+		return NewOpenAI(o.APIKey, model), nil
 	case ProviderOpenRouter:
-		return NewOpenRouter(apiKey, model), nil
+		return NewOpenRouter(o.APIKey, model), nil
 	case ProviderFal:
-		return NewFal(apiKey, model), nil
+		return NewFal(o.APIKey, model), nil
 	case ProviderBytePlus:
-		return NewBytePlus(apiKey, model), nil
+		return NewBytePlus(o.APIKey, model), nil
+	case ProviderLocal:
+		return NewLocal(o.APIKey, model, o.BaseURL, o.Megapixels, o.Steps), nil
 	default:
 		return nil, fmt.Errorf("지원하지 않는 프로바이더입니다: %s", provider)
 	}

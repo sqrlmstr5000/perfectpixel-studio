@@ -51,6 +51,12 @@ const zh: Record<string, string> = {
   help_openrouter: "请输入在 openrouter.ai → Keys 获取的密钥。",
   help_fal: "请输入 fal.ai 控制台获取的密钥。(.env 中的 FAL_KEY 也会自动识别)",
   help_byteplus: "请输入 BytePlus ModelArk 控制台获取的 API 密钥。(.env 中的 BYTEPLUS_API_KEY / ARK_API_KEY 也会自动识别)",
+  help_local: "请输入本地 OpenAI 兼容服务器（vllm-omni）的地址，例如 http://localhost:8000。模型留空则使用服务器已加载的模型。百万像素用于设定输出尺寸预算，步数默认为 25。",
+  server_base_url: "服务器地址 (Base URL)",
+  megapixels: "百万像素",
+  steps: "步数",
+  save_settings: "保存设置",
+  toast_local_saved: "本地服务器设置已保存。",
 
   char_style: "角色与风格",
   upload_image: "上传图片",

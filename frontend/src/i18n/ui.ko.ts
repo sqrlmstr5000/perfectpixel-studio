@@ -51,6 +51,12 @@ const ko: Record<string, string> = {
   help_openrouter: "openrouter.ai → Keys에서 발급받은 키를 입력하세요.",
   help_fal: "fal.ai 대시보드에서 발급받은 키를 입력하세요. (.env의 FAL_KEY도 자동 인식)",
   help_byteplus: "BytePlus ModelArk 콘솔에서 발급받은 API 키를 입력하세요. (.env의 BYTEPLUS_API_KEY / ARK_API_KEY도 자동 인식)",
+  help_local: "로컬 OpenAI 호환 서버(vllm-omni)의 주소를 입력하세요. 예: http://localhost:8000. 모델을 비워두면 서버가 로드한 모델을 사용합니다. 메가픽셀은 출력 크기 예산, 스텝 기본값은 25입니다.",
+  server_base_url: "서버 주소 (Base URL)",
+  megapixels: "메가픽셀",
+  steps: "스텝 수",
+  save_settings: "설정 저장",
+  toast_local_saved: "로컬 서버 설정이 저장되었습니다.",
 
   char_style: "캐릭터 & 스타일",
   upload_image: "이미지 업로드",

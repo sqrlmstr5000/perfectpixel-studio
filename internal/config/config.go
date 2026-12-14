@@ -10,19 +10,24 @@ import (
 )
 
 // ProviderCfg는 프로바이더별 키/모델 설정입니다.
+// BaseURL/Megapixels/Steps는 로컬 OpenAI 호환 프로바이더에서만 사용됩니다.
 type ProviderCfg struct {
-	APIKey string `json:"apiKey"`
-	Model  string `json:"model"`
+	APIKey     string  `json:"apiKey"`
+	Model      string  `json:"model"`
+	BaseURL    string  `json:"baseUrl,omitempty"`
+	Megapixels float64 `json:"megapixels,omitempty"`
+	Steps      int     `json:"steps,omitempty"`
 }
 
 // Settings는 사용자 설정입니다.
 type Settings struct {
-	Provider   string      `json:"provider"` // gemini | openai | openrouter | fal | byteplus
+	Provider   string      `json:"provider"` // gemini | openai | openrouter | fal | byteplus | local
 	Gemini     ProviderCfg `json:"gemini"`
 	OpenAI     ProviderCfg `json:"openai"`
 	OpenRouter ProviderCfg `json:"openrouter"`
 	Fal        ProviderCfg `json:"fal"`
 	BytePlus   ProviderCfg `json:"byteplus"`
+	Local      ProviderCfg `json:"local"`
 
 	// 레거시 필드 (v1 → 마이그레이션용)
 	LegacyAPIKey string `json:"apiKey,omitempty"`
@@ -40,6 +45,8 @@ func (s *Settings) Cfg(provider string) *ProviderCfg {
 		return &s.Fal
 	case "byteplus":
 		return &s.BytePlus
+	case "local":
+		return &s.Local
 	default:
 		return &s.Gemini
 	}
@@ -107,8 +114,14 @@ func Load() Settings {
 	if s.BytePlus.APIKey == "" {
 		s.BytePlus.APIKey = firstNonEmpty(env["BYTEPLUS_API_KEY"], env["ARK_API_KEY"])
 	}
+	if s.Local.BaseURL == "" {
+		s.Local.BaseURL = firstNonEmpty(env["PP_LOCAL_BASE_URL"], env["OPENAI_BASE_URL"])
+	}
+	if s.Local.APIKey == "" {
+		s.Local.APIKey = env["PP_LOCAL_API_KEY"]
+	}
 
-	// 활성 프로바이더 자동 선택: 키가 있는 첫 프로바이더
+	// 활성 프로바이더 자동 선택: 키가 있는 첫 프로바이더 (로컬은 서버 주소 기준)
 	if s.Provider == "" {
 		switch {
 		case s.Gemini.APIKey != "":
@@ -121,6 +134,8 @@ func Load() Settings {
 			s.Provider = "fal"
 		case s.BytePlus.APIKey != "":
 			s.Provider = "byteplus"
+		case s.Local.BaseURL != "":
+			s.Provider = "local"
 		default:
 			s.Provider = "gemini"
 		}
@@ -163,7 +178,7 @@ func loadEnvFallback() map[string]string {
 	}
 
 	// 2) OS 환경변수 (파일보다 우선)
-	for _, key := range []string{"GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "FAL_KEY", "FAL_API_KEY", "BYTEPLUS_API_KEY", "ARK_API_KEY"} {
+	for _, key := range []string{"GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "FAL_KEY", "FAL_API_KEY", "BYTEPLUS_API_KEY", "ARK_API_KEY", "PP_LOCAL_BASE_URL", "OPENAI_BASE_URL", "PP_LOCAL_API_KEY"} {
 		if v := os.Getenv(key); v != "" {
 			out[key] = v
 		}

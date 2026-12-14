@@ -51,6 +51,12 @@ const es: Record<string, string> = {
   help_openrouter: "Introduce la clave de openrouter.ai → Keys.",
   help_fal: "Introduce la clave del panel de fal.ai. (FAL_KEY en .env se detecta automáticamente.)",
   help_byteplus: "Introduce la clave API de la consola BytePlus ModelArk. (BYTEPLUS_API_KEY / ARK_API_KEY en .env se detectan automáticamente.)",
+  help_local: "Introduce la URL base de tu servidor local compatible con OpenAI (vllm-omni), p. ej. http://localhost:8000. Deja el modelo vacío para usar el modelo cargado por el servidor. Los megapíxeles fijan el presupuesto de tamaño de salida; los pasos por defecto son 25.",
+  server_base_url: "URL base del servidor",
+  megapixels: "Megapíxeles",
+  steps: "Pasos",
+  save_settings: "Guardar ajustes",
+  toast_local_saved: "Ajustes del servidor local guardados.",
 
   char_style: "Personaje y estilo",
   upload_image: "Subir imagen",

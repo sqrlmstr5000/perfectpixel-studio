@@ -138,6 +138,9 @@ export namespace main {
 	    keyPreview: string;
 	    model: string;
 	    models: string[];
+	    baseURL: string;
+	    megapixels: number;
+	    steps: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProviderInfo(source);
@@ -149,6 +152,9 @@ export namespace main {
 	        this.keyPreview = source["keyPreview"];
 	        this.model = source["model"];
 	        this.models = source["models"];
+	        this.baseURL = source["baseURL"];
+	        this.megapixels = source["megapixels"];
+	        this.steps = source["steps"];
 	    }
 	}
 	export class SettingsInfo {

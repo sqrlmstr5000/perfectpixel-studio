@@ -54,7 +54,7 @@ before/after comparisons below, all produced by the *real* pipeline code on *rea
 - **Real pixelization**: shared-palette quantization + pixel-grid snapping for authentic dot art.
 - **Engine-friendly export**: sprite sheet + `manifest.json` + Aseprite-compatible JSON +
   per-state GIF/APNG + individual frame PNGs, all in one pass.
-- **Multi-provider**: choose Gemini, OpenRouter, fal.ai, or BytePlus as the backend.
+- **Multi-provider**: choose Gemini, OpenRouter, fal.ai, BytePlus, or a local OpenAI-compatible server (e.g. vllm-omni) as the backend.
 - **Sessions & gallery**: work state is persisted to disk and results are auto-archived.
 
 ## Sample Output
@@ -218,6 +218,29 @@ via environment variables or a `.env` file.
 | **OpenRouter** | `google/gemini-3-pro-image-preview` | `OPENROUTER_API_KEY` |
 | **fal.ai** | `fal-ai/nano-banana-pro` | `FAL_KEY` / `FAL_API_KEY` |
 | **BytePlus** | `seedream-4-0-250828` (Seedream 4.0) | `BYTEPLUS_API_KEY` / `ARK_API_KEY` |
+| **Local** (OpenAI-compatible) | served model (blank = server default) | `PP_LOCAL_BASE_URL` / `OPENAI_BASE_URL`, `PP_LOCAL_API_KEY` (optional) |
+
+### Local OpenAI-compatible endpoint
+
+You can point the app at a local OpenAI-compatible image server such as
+[vllm-omni](https://github.com/vllm-project/vllm-omni) (e.g. serving the unified
+`Qwen/Qwen-Image-2.1` model, which handles both text-to-image and image edits):
+
+```bash
+vllm serve Qwen/Qwen-Image-2.1 --omni --port 8000
+```
+
+Then in Settings → **Local**, enter the server base URL (`http://localhost:8000`).
+The model may be left blank to use the served model. The API key is optional.
+
+- **Megapixels** (default `1.0`) sets the output size budget. Sizes are computed
+  from the aspect ratio and rounded to a multiple of 32, matching Qwen-Image's
+  recommended workflow (≈1024×1024 worth of pixels redistributed).
+- **Steps** (default `25`) maps to `num_inference_steps`; guidance is fixed at
+  `1.0` because Qwen-Image 2.1 is distilled.
+
+A single server handles both base-character generation (`/v1/images/generations`)
+and animation strips (`/v1/images/edits`, with reference images).
 
 > Config-file keys take precedence over environment variables. The first provider with a key is
 > auto-activated.
@@ -289,7 +312,7 @@ perfectpixel/
 ├── gallery.go         # gallery & image I/O App methods
 ├── internal/
 │   ├── config/        # config persistence + .env / env fallback
-│   ├── gen/           # AI providers (gemini, openrouter, fal, byteplus)
+│   ├── gen/           # AI providers (gemini, openai, openrouter, fal, byteplus, local)
 │   └── sprite/        # sprite pipeline (chroma · segment · extract · inspect · score · …)
 ├── cmd/ppvalidate/    # headless quality-validation harness
 ├── cmd/ppsamples/     # regenerates the before/after report images

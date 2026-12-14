@@ -27,21 +27,24 @@ import (
 
 // options는 CLI 플래그를 묶은 실행 옵션입니다.
 type options struct {
-	desc     string
-	style    string
-	states   string
-	percat   int
-	all      bool
-	dirset   string
-	out      string
-	provider string
-	key      string
-	model    string
-	attempts int
-	timeout  time.Duration
-	jsonOut  bool
-	quiet    bool
-	baseOnly bool
+	desc       string
+	style      string
+	states     string
+	percat     int
+	all        bool
+	dirset     string
+	out        string
+	provider   string
+	key        string
+	model      string
+	baseurl    string
+	megapixels float64
+	steps      int
+	attempts   int
+	timeout    time.Duration
+	jsonOut    bool
+	quiet      bool
+	baseOnly   bool
 }
 
 func main() {
@@ -56,9 +59,12 @@ func main() {
 	flag.BoolVar(&opt.all, "all", false, "전체 프리셋 생성 (states/percat 무시)")
 	flag.StringVar(&opt.dirset, "dirset", "", "8방향 세트를 추가 생성할 상태 이름 (선택)")
 	flag.StringVar(&opt.out, "out", "./perfectpixel-out", "출력 디렉토리")
-	flag.StringVar(&opt.provider, "provider", "", "프로바이더 강제 지정 (gemini|openrouter|fal|byteplus)")
+	flag.StringVar(&opt.provider, "provider", "", "프로바이더 강제 지정 (gemini|openai|openrouter|fal|byteplus|local)")
 	flag.StringVar(&opt.key, "key", "", "API 키 강제 지정 (설정/환경변수보다 우선)")
 	flag.StringVar(&opt.model, "model", "", "모델 강제 지정")
+	flag.StringVar(&opt.baseurl, "baseurl", "", "로컬 OpenAI 호환 서버 주소 강제 지정 (예: http://localhost:8000)")
+	flag.Float64Var(&opt.megapixels, "megapixels", 0, "로컬 출력 크기 예산(MP) 강제 지정 (기본 1.0)")
+	flag.IntVar(&opt.steps, "steps", 0, "로컬 num_inference_steps 강제 지정 (기본 25)")
 	flag.IntVar(&opt.attempts, "attempts", 3, "상태별 품질 보정 재생성 최대 시도 횟수")
 	flag.DurationVar(&opt.timeout, "timeout", 30*time.Minute, "전체 타임아웃")
 	flag.BoolVar(&opt.jsonOut, "json", false, "사람이 읽는 로그 대신 결과 요약 JSON만 stdout에 출력")
@@ -100,10 +106,32 @@ func resolveProvider(opt options) (gen.Provider, string, string, error) {
 	if opt.model != "" {
 		model = opt.model
 	}
-	if key == "" {
+	baseURL := cfg.BaseURL
+	if opt.baseurl != "" {
+		baseURL = opt.baseurl
+	}
+	megapixels := cfg.Megapixels
+	if opt.megapixels > 0 {
+		megapixels = opt.megapixels
+	}
+	steps := cfg.Steps
+	if opt.steps > 0 {
+		steps = opt.steps
+	}
+	if provider == gen.ProviderLocal {
+		if baseURL == "" {
+			return nil, "", "", fmt.Errorf("로컬 프로바이더에는 -baseurl 또는 설정의 서버 주소가 필요합니다")
+		}
+	} else if key == "" {
 		return nil, "", "", fmt.Errorf("프로바이더 %q에 API 키가 없습니다 (config.json, .env, 환경변수 또는 -key 사용)", provider)
 	}
-	p, err := gen.New(provider, key, model)
+	p, err := gen.NewWithOptions(provider, gen.Options{
+		APIKey:     key,
+		Model:      model,
+		BaseURL:    baseURL,
+		Megapixels: megapixels,
+		Steps:      steps,
+	})
 	if err != nil {
 		return nil, "", "", err
 	}
